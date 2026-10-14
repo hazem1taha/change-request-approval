@@ -43,11 +43,24 @@ export const changeRequests: ChangeRequest[] = [
 	{ id: 'CR-BETA', orgCode: 'org-beta', agreementId: 'AGR-9', createdBy: 'bob', title: 'Beta change', status: CrStatus.PENDING_APPROVAL, draftChanges: {}, totals: { baselineTotal: 1000, newTotal: 1200, delta: 200 }, approvals: [], version: 1, audit: [] },
 ];
 
+/**
+ * A fresh, isolated copy of the fixtures on every call.
+ *
+ * The fixtures above are module-level singletons, so handing them out directly would let one caller's
+ * mutations (notably `apply` booking budget) leak into the next — across tests, and across CrApiClient
+ * instances. Everything a service action can write to is copied here.
+ */
 export function buildSeed() {
 	return {
 		users,
-		agreements: new Map(agreements.map((a) => [a.id, a])),
-		budgets: new Map(budgets.map((b) => [b.id, b])),
-		changeRequests,
+		agreements: new Map(agreements.map((a) => [a.id, { ...a, lineItems: a.lineItems.map((li) => ({ ...li })) }])),
+		budgets: new Map(budgets.map((b) => [b.id, { ...b }])),
+		changeRequests: changeRequests.map((cr) => ({
+			...cr,
+			draftChanges: { lineItems: cr.draftChanges.lineItems?.map((li) => ({ ...li })) },
+			totals: { ...cr.totals },
+			approvals: [...cr.approvals],
+			audit: cr.audit.map((entry) => ({ ...entry })),
+		})),
 	};
 }
