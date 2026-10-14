@@ -3,14 +3,16 @@ import { Budget, ChangeRequest, PurchaseAgreement, ReqUser } from './cr.types';
 import { CrStatus, CrAction } from './cr.enums';
 import { assertTransition } from './cr-state-machine';
 import { computeTotals } from './cr-totals';
+import { round2 } from './money.util';
 import { Errors } from './errors';
 
 /**
- * Orchestrates CR actions. `submit`, `sendForApproval`, `reject`, `returnToDraft`, `get`, and `list`
- * are provided. `approve` and `apply` are STUBS for you to implement (see CANDIDATE_BRIEF.md):
- *  - legal transitions only; terminal states immutable,
- *  - apply checks the budget covers a positive delta and updates it,
- *  - every successful action appends an audit entry.
+ * Orchestrates CR actions and owns the rules the UI is not trusted with:
+ *  - legal transitions only; terminal states immutable (every status change goes through `transition`,
+ *    which delegates to `assertTransition`),
+ *  - each action requires the matching `cr_{action}_{scope}` policy,
+ *  - `apply` books the delta against the budget and never lets it go over,
+ *  - every successful action appends an audit entry and bumps `version`.
  */
 export class CrService {
 	constructor(
@@ -83,16 +85,52 @@ export class CrService {
 		return this.repo.save(cr);
 	}
 
+	/**
+	 * Approve a pending CR. Re-approving an already APPROVED CR is a no-op rather than an error, matching
+	 * `reject`/`sendForApproval`: the client retries across an unreliable seam, and a retry whose first
+	 * attempt actually landed should not surface as ILLEGAL_TRANSITION. The guard still rejects approving
+	 * from any other status.
+	 */
 	approve(user: ReqUser, id: string, at: string): ChangeRequest {
-		// TODO: require an approve policy; legal transition PENDING_APPROVAL -> APPROVED;
-		//       record approval + audit.
-		throw Errors.validation('approve not implemented');
+		const cr = this.getOrThrow(user, id);
+		if (!this.isApprover(user)) throw Errors.forbidden('Cannot approve');
+		if (cr.status === CrStatus.APPROVED) return cr;
+		this.transition(cr, CrStatus.APPROVED, CrAction.APPROVE, user.id, at);
+		cr.approvals = [...cr.approvals, { userId: user.id, action: CrAction.APPROVE, at }];
+		return this.repo.save(cr);
 	}
 
+	/**
+	 * Apply an approved CR: book the delta against the agreement's budget and move the CR to the terminal
+	 * APPLIED state.
+	 *
+	 * Unlike `approve` this is NOT idempotent — it moves money, so a second call lands on the terminal
+	 * guard and reports TERMINAL_STATE instead of silently returning. Every check runs before the first
+	 * mutation: `repo.findOne` hands back the live stored CR, so a throw halfway through would otherwise
+	 * leave a partially applied change request behind.
+	 */
 	apply(user: ReqUser, id: string, at: string): ChangeRequest {
-		// TODO: require an apply policy; require APPROVED; recompute totals; check budget covers a
-		//       positive delta else INSUFFICIENT_BUDGET; update budget; set APPLIED; audit.
-		throw Errors.validation('apply not implemented');
+		const cr = this.getOrThrow(user, id);
+		if (!this.isApplier(user)) throw Errors.forbidden('Cannot apply');
+		// Only APPROVED -> APPLIED is legal, so this also enforces "requires APPROVED".
+		assertTransition(cr.status, CrStatus.APPLIED);
+
+		const agreement = this.agreements.get(cr.agreementId);
+		if (!agreement) throw Errors.notFound('Agreement not found');
+		const budget = this.budgets.get(agreement.budgetId);
+		if (!budget) throw Errors.notFound(`Budget ${agreement.budgetId} not found`);
+
+		const totals = computeTotals(agreement, cr);
+		if (totals.delta > 0 && totals.delta > budget.balance) {
+			throw Errors.insufficientBudget(`Budget ${budget.id} has ${budget.balance} available but this change needs ${totals.delta}`);
+		}
+
+		// Past this point nothing may throw.
+		cr.totals = totals;
+		budget.booked = round2(budget.booked + totals.delta);
+		budget.balance = round2(budget.balance - totals.delta);
+		this.transition(cr, CrStatus.APPLIED, CrAction.APPLY, user.id, at);
+		return this.repo.save(cr);
 	}
 
 	get(user: ReqUser, id: string): ChangeRequest {
