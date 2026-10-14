@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { CrApiClient } from '../../integration/cr-api-client';
 import { SessionService } from '../../session/session.service';
 import { ChangeRequest, TimelineEntry } from '../../backend/cr.types';
+import { CrStatus } from '../../backend/cr.enums';
+import { canApprovePolicy, canRejectPolicy } from '../permissions';
 import { idle, loading, ViewState } from '../view-state';
 
 /**
@@ -54,14 +56,17 @@ export class CrDetailComponent implements OnInit {
 		this.rejectReason = value;
 	}
 
-	/** Whether the current user may approve the loaded CR. */
+	/** Whether the current user may approve the loaded CR: the status must allow it AND the user must hold the policy. */
 	get canApprove(): boolean {
-		// NOTE: this only looks at status. The UI must also respect the user's permissions.
-		return this.detail?.status === 'PENDING_APPROVAL';
+		return this.isPending && canApprovePolicy(this.session.user);
 	}
 
 	get canReject(): boolean {
-		return this.detail?.status === 'PENDING_APPROVAL';
+		return this.isPending && canRejectPolicy(this.session.user);
+	}
+
+	private get isPending(): boolean {
+		return this.detail?.status === CrStatus.PENDING_APPROVAL;
 	}
 
 	async approve(): Promise<void> {
