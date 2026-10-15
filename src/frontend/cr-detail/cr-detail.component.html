@@ -24,17 +24,31 @@
 			</ol>
 		</section>
 
+		<!--
+			Actions stay in the DOM and go disabled rather than disappearing, so the page does not reshuffle
+			as an action runs and a read-only user can see what exists without being able to use it.
+		-->
 		<section class="cr-actions">
 			<p *ngIf="actionError" class="cr-actions__error" role="alert">{{ actionError }}</p>
+			<p *ngIf="submitting" class="cr-actions__pending" role="status">Working…</p>
 
 			<button type="button" class="cr-actions__approve" [disabled]="!canApprove || submitting" (click)="approve()">
 				Approve
 			</button>
 
-			<div class="cr-actions__reject" *ngIf="canReject">
+			<button type="button" class="cr-actions__apply" [disabled]="!canApply || submitting" (click)="apply()">
+				Apply
+			</button>
+
+			<div class="cr-actions__reject">
 				<label>
 					Reason for rejection
-					<textarea class="cr-actions__reason" (input)="onReasonInput($any($event.target).value)"></textarea>
+					<textarea
+						class="cr-actions__reason"
+						[value]="rejectReason"
+						[disabled]="!canReject || submitting"
+						(input)="onReasonInput($any($event.target).value)"
+					></textarea>
 				</label>
 				<button type="button" class="cr-actions__reject-btn" [disabled]="!canReject || submitting || !rejectReason.trim()" (click)="reject()">
 					Reject

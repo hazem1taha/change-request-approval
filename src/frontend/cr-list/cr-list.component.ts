@@ -1,8 +1,8 @@
 import { Component, EventEmitter, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CrApiClient } from '../../integration/cr-api-client';
+import { CrSummaryView, isApiError } from '../../integration/cr-view.model';
 import { SessionService } from '../../session/session.service';
-import { ChangeRequest } from '../../backend/cr.types';
 import { idle, loading, ViewState } from '../view-state';
 
 /**
@@ -17,7 +17,7 @@ import { idle, loading, ViewState } from '../view-state';
 })
 export class CrListComponent implements OnInit {
 	@Output() select = new EventEmitter<string>();
-	state: ViewState<ChangeRequest[]> = idle();
+	state: ViewState<CrSummaryView[]> = idle();
 
 	constructor(private readonly client: CrApiClient, private readonly session: SessionService) {}
 
@@ -31,11 +31,11 @@ export class CrListComponent implements OnInit {
 			const rows = await this.client.list(this.session.user);
 			this.state = { status: rows.length ? 'loaded' : 'empty', data: rows };
 		} catch (err) {
-			this.state = { status: 'error', data: null, error: (err as Error).message };
+			this.state = { status: 'error', data: null, error: isApiError(err) ? err.message : 'Something went wrong. Please try again.' };
 		}
 	}
 
-	get rows(): ChangeRequest[] {
+	get rows(): CrSummaryView[] {
 		return this.state.data ?? [];
 	}
 }
