@@ -2,6 +2,7 @@ import { CrRepo } from './cr-repo';
 import { Budget, ChangeRequest, PurchaseAgreement, ReqUser } from './cr.types';
 import { CrStatus, CrAction } from './cr.enums';
 import { assertTransition } from './cr-state-machine';
+import { hasApplyPolicy, hasApprovePolicy, hasUpdatePolicy } from './cr-capabilities';
 import { computeTotals } from './cr-totals';
 import { round2 } from './money.util';
 import { Errors } from './errors';
@@ -21,17 +22,15 @@ export class CrService {
 		private readonly budgets: Map<string, Budget>,
 	) {}
 
-	private hasAny(u: ReqUser, prefixes: string[]): boolean {
-		return prefixes.some((p) => u.policies.includes(p));
-	}
+	// Policy reading lives in cr-capabilities so the seam can offer exactly what this service allows.
 	private isUpdater(u: ReqUser) {
-		return this.hasAny(u, ['cr_u_u', 'cr_u_w', 'cr_u_o']);
+		return hasUpdatePolicy(u);
 	}
 	private isApprover(u: ReqUser) {
-		return this.hasAny(u, ['cr_a_u', 'cr_a_w', 'cr_a_o']);
+		return hasApprovePolicy(u);
 	}
 	private isApplier(u: ReqUser) {
-		return this.hasAny(u, ['cr_x_u', 'cr_x_w', 'cr_x_o']);
+		return hasApplyPolicy(u);
 	}
 
 	private getOrThrow(user: ReqUser, id: string): ChangeRequest {
