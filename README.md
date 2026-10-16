@@ -72,15 +72,23 @@ let it settle → assert). Copy the pattern from the provided `*.spec.ts` files.
 
 ```
 src/
-  backend/      cr.enums, cr.types, money.util, errors, cr-totals, cr-state-machine, cr-repo, cr-service, seed
-  integration/  cr-api-client.ts          # UI <-> service boundary (provided, Angular service)
+  backend/      cr.enums, cr.types, money.util, errors, cr-totals, cr-state-machine, cr-repo,
+                cr-capabilities, cr-service, seed
+  integration/  cr-api-client.ts          # UI <-> service boundary (BFF)
+                cr-view.model.ts          # the UI-facing contract: views + ApiError
   session/      session.service.ts        # current user
-  frontend/     view-state, permissions, cr-list/*, cr-detail/*  (Angular components + templates)
+  frontend/     view-state, cr-list/*, cr-detail/*  (Angular components + templates)
   test-helpers.ts
-  backend/cr-state-machine.spec.ts                 # one failing case to start from
-  frontend/cr-detail/cr-detail.component.spec.ts   # one failing case to start from
-  smoke.spec.ts                                    # passing integration example
+  backend/cr-state-machine.spec.ts                 # transition guard
+  backend/cr-service.spec.ts                       # policy, transitions, budget, audit
+  integration/cr-api-client.spec.ts                # the seam's contract and error translation
+  frontend/cr-detail/cr-detail.component.spec.ts   # rendered permission x status behaviour
+  smoke.spec.ts                                    # UI -> client -> service -> repo
 ```
+
+`frontend/permissions.ts` is gone: action availability now arrives from the seam
+(`CrDetailView.can`), so a UI-side copy of the policy rules would be a second source of truth. See
+`IMPLEMENTATION_NOTES.md` §5.
 
 ## A note on AI tools
 
